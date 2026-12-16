@@ -1,0 +1,46 @@
+name: Deploy Website to EC2 (Apache2)
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Upload Files to EC2
+        uses: easingthemes/ssh-deploy@main
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_KEY }}
+          REMOTE_HOST: ${{ secrets.HOST_DNS }}
+          REMOTE_USER: ${{ secrets.USERNAME }}
+          TARGET: /home/ubuntu/website/
+          EXCLUDE: "/.git/, /.github/"
+          SOURCE: "./"
+
+      - name: Deploy Website and Restart Apache2
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOST_DNS }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
+
+            sudo apt update
+            sudo apt install apache2 rsync -y
+
+            sudo systemctl enable apache2
+
+            sudo mkdir -p /var/www/html
+
+            sudo rsync -av --delete \
+              --exclude='.git' \
+              /home/ubuntu/website/ /var/www/html/
+
+            sudo systemctl restart apache2
